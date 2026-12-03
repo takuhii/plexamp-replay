@@ -2,8 +2,8 @@ services:
   replay:
     # Builds from this folder (about a minute, no downloads beyond the Python base image).
     build: .
-    # Once an image is published you can use it instead: remove `build` and set
-    # image: ghcr.io/<owner>/plexamp-replay:latest
+    # Or skip building and use the published image (remove `build` and set):
+    # image: ghcr.io/takuhii/plexamp-replay:latest
     container_name: plexamp-replay
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"

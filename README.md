@@ -35,6 +35,32 @@ Then open **http://\<this-machine\>:8765** in a browser (for example `http://192
 
 That is it. No cron jobs, no database access, no scripts.
 
+### Or use the published image (no cloning, no building)
+
+Save this as `docker-compose.yml` in an empty folder, then run `mkdir data && docker compose up -d`:
+
+```yaml
+services:
+  replay:
+    image: ghcr.io/takuhii/plexamp-replay:latest
+    container_name: plexamp-replay
+    restart: unless-stopped
+    user: "1000:1000"          # your user id: run `id`
+    environment:
+      TZ: Europe/London        # your time zone
+    ports:
+      - "8765:8765"            # home network only: never port-forward this
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+```
+
+Images are published for `amd64`, `arm64` (Raspberry Pi 4/5) and `armv7`. Update with
+`docker compose pull && docker compose up -d`.
+
 ### Finding your server address and token (manual option)
 
 * **Address:** `http://<server-ip>:32400`. If Plex runs on the same machine as Docker, use the machine's LAN
@@ -192,6 +218,7 @@ REPLAY_DATA_DIR=./data TZ=UTC python -m replay serve
 ```
 
 The app is plain Python (standard library only) and plain HTML/CSS/JS, with no build step.
+Maintainers: see [docs/releasing.md](docs/releasing.md) for publishing a new image.
 
 ## Licence
 
