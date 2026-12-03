@@ -179,3 +179,7 @@ img { display: block; }
 .form .chk { flex-direction: row; align-items: center; font-weight: 600; }
 .form a { color: var(--lime); }
 .landing .msg[role=alert] { border: 2px solid #ff8da1; }
+
+.linkcode { font-size: 3.2rem; font-weight: 900; letter-spacing: .25em; margin: .4rem 0; color: var(--lime); font-variant-numeric: tabular-nums; }
+.form select { padding: 14px 16px; border-radius: 14px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.28); color: #fff; font: inherit; font-weight: 600; }
+.acct button:disabled { opacity: .4; cursor: not-allowed; }

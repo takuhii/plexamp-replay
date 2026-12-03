@@ -53,6 +53,45 @@ You can also skip the setup screen by setting `PLEX_URL` and `PLEX_TOKEN` in `do
   generated. Re-sync from **Settings** any time.
 * **Next year:** nothing to do. A new year appears on its own once it has plays.
 
+## Everyone signs in with their own Plex account
+
+If several people listen on your server, PlexAmp RePlay can give each of them a private recap. It's
+**automatic**: there's nothing to configure.
+
+1. Open the app and, when the banner says so, **sign in as the Plex server owner once**. That proves sign-in
+   works, so you can't be locked out.
+2. From then on, **anyone who opens the app signs in with Plex** and sees only the recap for their own account.
+   You, as owner, still see everyone's and keep Settings. Single-user servers stay open with no sign-in at all.
+3. People who can't open a pop-up (phones, TVs, kiosks) choose **Use a link code instead** and enter a short
+   code at plex.tv/link.
+
+### People without a Plex login (Plex Home profiles, kids, guests)
+
+In **Settings → Personal links** the owner can create a private link for any account. Opening it signs that
+device in as that account only. Links are shown once, stored only as a hash, and can be revoked at any time,
+which signs those devices out immediately. Treat a link like a password.
+
+### Choosing how it behaves
+
+**Settings → Who can see recaps**:
+
+| Mode | What happens |
+|---|---|
+| **Automatic** (default) | Sign-in switches on once the owner has signed in and 2+ accounts have history. |
+| **Everyone sees everything** | No sign-in. Anyone on your network can open any account's recap. |
+| **Always require sign-in** | Everyone signs in, even on a single-user server. |
+
+Set `REPLAY_ACCESS_MODE=auto|open|signin` to fix the mode from your compose file (this also locks the setting
+in the UI, and is the way back in if you ever get stuck).
+
+### How it works and what it keeps
+
+Plex tells the app who signed in and whether they use your server. Their Plex user ID is the account ID Plex
+uses in play history, so the app shows exactly that account. A session cookie lasts 30 days. **Plex tokens of
+viewers are never stored.** Signing out ends the session. A Plex account with no access to your server is refused.
+
+Needs the Plex connection (the normal setup), not the optional database mode.
+
 ## Updating
 
 ```bash
@@ -73,6 +112,7 @@ Everything works with defaults. Set these in `.env` (see `.env.example`) or unde
 | `REPLAY_BIND` / `REPLAY_PORT` | `0.0.0.0` / `8765` | Address and port to publish. |
 | `PLEX_URL`, `PLEX_TOKEN` | not set | Connect without the setup screen. |
 | `REPLAY_ADMIN_PASSWORD` | not set | Require this password to change settings or trigger syncs. |
+| `REPLAY_ACCESS_MODE` | not set | `auto`, `open` or `signin`. Overrides the Settings choice. |
 | `REPLAY_HIDE_ACCOUNT_NAMES` | `false` | Show "Account 123" instead of Plex usernames. |
 | `SYNC_INTERVAL_MINUTES` | `60` | Automatic sync interval. `0` turns it off. |
 | `DEFAULT_ACCOUNT_ID` | automatic | Plex account shown first (automatic = server owner). |
@@ -83,9 +123,12 @@ Everything works with defaults. Set these in `.env` (see `.env.example`) or unde
 
 ## Privacy and security
 
-* The app has **no login**. Run it on your home network only and **do not port-forward it** or put it on the
-  public internet. Anyone who can open the page can see your listening history.
-* Changing settings and syncing is only allowed from private network addresses. Set `REPLAY_ADMIN_PASSWORD`
+* Unless per-person sign-in is active ([how it works](#everyone-signs-in-with-their-own-plex-account)), the app has **no login**:
+  anyone who can open the page can see everyone's listening history. Either way, run it on your home network
+  only and **do not port-forward it** or put it on the public internet.
+* State-changing requests need a custom header, which blocks cross-site request forgery. Session cookies are
+  `HttpOnly` and `SameSite=Lax`.
+* Changing settings and syncing is only allowed from private network addresses (or, with sign-in on, the owner). Set `REPLAY_ADMIN_PASSWORD`
   if other people share your network.
 * Your Plex token is stored in `data/settings.json` (permissions `600`) and is never sent to the browser.
   Sign-in uses Plex's own sign-in page, so the app never sees your Plex password.

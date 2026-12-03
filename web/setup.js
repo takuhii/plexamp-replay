@@ -142,29 +142,127 @@
     start();
   }
 
+  /* ---------- viewer sign-in ("each person sees only their own recap") ---------- */
+  function signIn(root, ctx, opts = {}) {
+    root.innerHTML = shell(`<h1 class="huge" style="margin-top:1.6rem;font-size:clamp(2.6rem,13vw,4.2rem)">Sign in<br><span style="color:var(--lime)">to see yours.</span></h1>
+      <p class="sub">${esc(opts.message || "Sign in with the Plex account you use on this server and you'll see your own recap.")}</p>
+      <div class="acts" style="margin-top:1.4rem;display:flex;flex-direction:column;gap:12px">
+        <button class="btn" id="si" style="justify-content:center">Sign in with Plex</button>
+        <button class="btn alt" id="link" style="justify-content:center">Use a link code instead</button>
+        ${opts.cancel ? `<button class="btn alt" id="cancel" style="justify-content:center">Cancel</button>` : ""}</div>
+      <div id="msg"></div>
+      <p class="sm" style="margin-top:1.4rem">Plex confirms who you are. PlexAmp RePlay never sees your password and doesn't keep your Plex token.</p>
+      <p class="sm" style="margin-top:8px">No Plex login of your own (for example a Plex Home profile)? Ask the server owner for a personal link.</p>`);
+    const say = (text, bad) => { const m = root.querySelector("#msg"); if (m) m.innerHTML = text ? `<div class="msg" ${bad ? 'role="alert"' : ""}>${text}</div>` : ""; };
+    if (opts.cancel) root.querySelector("#cancel").onclick = opts.cancel;
+
+    async function poll(pinId, win) {
+      const until = Date.now() + 5 * 60 * 1000;
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 2000));
+        if (!root.querySelector("#msg")) return; // user moved on
+        const r = await ctx.api(`/api/auth/pin?id=${pinId}`);
+        if (r.signed_in) { try { win && win.close(); } catch { /* ignore */ } return ctx.onDone(); }
+      }
+      say("Timed out waiting for sign-in. Please try again.", true);
+    }
+    root.querySelector("#si").onclick = async () => {
+      const win = window.open("", "_blank"); // opened inside the click so pop-up blockers allow it
+      try {
+        const pin = await ctx.api("/api/auth/pin", { method: "POST", body: "{}" });
+        if (win) win.location.href = pin.auth_url; else say("Your browser blocked the pop-up. Allow pop-ups, or use a link code instead.", true);
+        if (win) say("Waiting for you to approve in the Plex window…");
+        await poll(pin.id, win);
+      } catch (e) { try { win && win.close(); } catch { /* ignore */ } say(esc(e.message), true); }
+    };
+    root.querySelector("#link").onclick = async () => {
+      try {
+        const pin = await ctx.api("/api/auth/pin", { method: "POST", body: JSON.stringify({ link: true }) });
+        say(`<div style="text-align:center"><div class="sm">On any device, open <a href="https://plex.tv/link" target="_blank" rel="noopener" style="color:var(--lime)">plex.tv/link</a>, sign in and enter:</div>
+          <div class="linkcode" aria-live="polite">${esc(pin.link_code)}</div><div class="sm">Waiting for you…</div></div>`);
+        await poll(pin.id, null);
+      } catch (e) { say(esc(e.message), true); }
+    };
+  }
+
   /* ---------- settings ---------- */
   async function settings(root, ctx) {
     const s = await ctx.api("/api/setup");
+    const me = await ctx.api("/api/auth/me");
     const st = s.sync || {};
+    const MODES = [
+      ["auto", "Automatic", "Each person signs in with Plex and sees only their own recap, as soon as more than one account has listening history. You (the owner) see everyone's."],
+      ["open", "Everyone sees everything", "Anyone on your network can open any account's recap. Fine for a household you trust."],
+      ["signin", "Always require sign-in", "Everyone, even on a single-user server, signs in first."],
+    ];
+    const cur = MODES.find((m) => m[0] === me.mode) || MODES[0];
+    let invites = [], accounts = [];
+    try { invites = (await ctx.api("/api/auth/invites")).invites; accounts = (await ctx.api("/api/years")).accounts; } catch { /* not allowed */ }
     root.innerHTML = shell(`<h1 class="big" style="margin-top:1.6rem">Settings</h1>
       <div class="list" style="margin-top:1rem">
         <div class="row"><div class="tx"><div class="t">Data source</div><div class="s">${s.source === "api" ? "Plex server (API)" : s.source === "db" ? "Plex database extract (advanced)" : "Not connected"}</div></div></div>
         ${s.plex_url ? `<div class="row"><div class="tx"><div class="t trunc">${esc(s.plex_url)}</div><div class="s">${s.from_environment ? "Set by environment variables" : "Token saved on this server"}</div></div></div>` : ""}
         <div class="row"><div class="tx"><div class="t">Automatic sync</div><div class="s">${s.sync_interval_minutes > 0 ? `Every ${s.sync_interval_minutes} minutes` : "Off"}</div></div></div>
         <div class="row"><div class="tx"><div class="t">Last sync</div><div class="s">${st.finished_at ? new Date(st.finished_at * 1000).toLocaleString("en-GB") : "Not yet this session"}${st.state === "error" ? " · " + esc(st.error) : ""}</div></div></div>
+        ${me.signed_in ? `<div class="row"><div class="tx"><div class="t">Signed in as ${esc(me.user.name)}</div><div class="s">${me.user.is_admin ? "Server owner" : "Viewer"}</div></div></div>` : ""}
       </div>
-      <div class="acts" style="margin-top:1.4rem;display:flex;gap:10px;flex-wrap:wrap">
+
+      <p class="kicker" style="margin-top:1.6rem">Who can see recaps</p>
+      <div class="acct" id="modes" role="group" aria-label="Who can see recaps">${MODES.map((m) => `<button data-mode="${m[0]}" class="${m[0] === me.mode ? "on" : ""}" ${me.locked_by_env || (m[0] === "signin" && !me.can_enable) ? "disabled" : ""}>${m[1]}</button>`).join("")}</div>
+      <p class="sm" style="margin-top:8px">${esc(cur[2])}${me.locked_by_env ? " (Set by an environment variable.)" : ""}${!me.can_enable ? " Sign-in needs this app connected to your Plex server." : ""}</p>
+      ${me.claim_needed ? `<p class="sm" style="margin-top:8px"><b>Almost there:</b> sign in as the server owner once to switch automatic mode on.</p><button class="btn" id="claim" style="margin-top:8px">Sign in as owner</button>` : ""}
+
+      ${accounts.length ? `<p class="kicker" style="margin-top:1.6rem">Personal links</p>
+      <p class="sm">For people without a Plex login of their own, like Plex Home profiles. Each link opens one account's recap on that device. Revoke it any time.</p>
+      <div class="list" id="invites" style="margin-top:.8rem">${invites.map((i) => `<div class="row"><div class="tx"><div class="t trunc">${esc(i.label)}</div><div class="s">${esc(i.account_name)}${i.last_used ? " · used " + new Date(i.last_used * 1000).toLocaleDateString("en-GB") : " · not used yet"}</div></div><button class="chip" data-revoke="${i.id}">Revoke</button></div>`).join("") || `<div class="sm">No links yet.</div>`}</div>
+      <form id="inv" class="form" style="margin-top:12px"><label>Account<select name="account">${accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
+        <label>Label (optional)<input name="label" placeholder="Ethan's iPad" maxlength="60"></label>
+        <button class="btn" type="submit" style="align-self:flex-start">Create link</button></form>
+      <div id="newlink"></div>` : ""}
+
+      <div class="acts" style="margin-top:1.6rem;display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn" id="sync">Sync now</button>
         <button class="btn alt" id="full">Full re-sync</button>
+        ${me.signed_in ? `<button class="btn alt" id="signout">Sign out</button>` : ""}
         ${s.from_environment ? "" : `<button class="btn alt" id="reconnect">Reconnect Plex</button>`}
         <button class="btn alt" id="back">Back</button></div>
       <p class="sm" style="margin-top:1rem">Version ${esc(s.version)}. Full re-sync re-reads your whole Plex history and rebuilds every recap.</p><div id="msg"></div>`);
-    const run = async (rebuild) => { try { await ctx.api("/api/sync", { method: "POST", body: JSON.stringify({ full: rebuild, rebuild }) }); progress(root, ctx); } catch (e) { root.querySelector("#msg").innerHTML = `<div class="msg">${esc(e.message)}</div>`; } };
+    const msg = (t) => { root.querySelector("#msg").innerHTML = t ? `<div class="msg" role="alert">${esc(t)}</div>` : ""; };
+    const again = () => settings(root, ctx);
+    const ownerSignIn = (message) => signIn(root, { ...ctx, onDone: again }, { message, cancel: again });
+    const run = async (rebuild) => { try { await ctx.api("/api/sync", { method: "POST", body: JSON.stringify({ full: rebuild, rebuild }) }); progress(root, ctx); } catch (e) { msg(e.message); } };
+
+    root.querySelectorAll("#modes button").forEach((b) => (b.onclick = async () => {
+      try { await ctx.api("/api/auth/settings", { method: "POST", body: JSON.stringify({ access_mode: b.dataset.mode }) }); again(); }
+      catch (e) { if (/owner first/i.test(e.message)) ownerSignIn("First sign in as the Plex server owner. That proves you can still get in once sign-in is required."); else msg(e.message); }
+    }));
+    const cl = root.querySelector("#claim");
+    if (cl) cl.onclick = () => ownerSignIn("Sign in as the Plex server owner to switch private recaps on.");
+
+    root.querySelectorAll("[data-revoke]").forEach((b) => (b.onclick = async () => {
+      try { await ctx.api("/api/auth/invites/revoke", { method: "POST", body: JSON.stringify({ id: +b.dataset.revoke }) }); again(); } catch (e) { msg(e.message); }
+    }));
+    const inv = root.querySelector("#inv");
+    if (inv) inv.onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(inv);
+      try {
+        const r = await ctx.api("/api/auth/invites", { method: "POST", body: JSON.stringify({ account_id: +f.get("account"), label: f.get("label") }) });
+        const url = location.origin + r.path;
+        root.querySelector("#newlink").innerHTML = `<div class="msg" style="margin-top:12px"><b>Copy this link now. It won't be shown again.</b>
+          <input readonly value="${esc(url)}" style="width:100%;margin-top:8px;padding:10px;border-radius:10px;border:0;font:inherit" onclick="this.select()">
+          <button class="btn" id="copy" style="margin-top:8px">Copy link</button></div>`;
+        root.querySelector("#copy").onclick = async () => { try { await navigator.clipboard.writeText(url); root.querySelector("#copy").textContent = "Copied"; } catch { root.querySelector("#newlink input").select(); } };
+      } catch (err) { msg(err.message); }
+    };
+
     root.querySelector("#sync").onclick = () => run(false);
     root.querySelector("#full").onclick = () => run(true);
-    const rc = root.querySelector("#reconnect"); if (rc) rc.onclick = () => wizard(root, ctx, { cancel: () => settings(root, ctx) });
+    const so = root.querySelector("#signout");
+    if (so) so.onclick = async () => { await ctx.api("/api/auth/logout", { method: "POST", body: "{}" }); ctx.onDone(); };
+    const rc = root.querySelector("#reconnect"); if (rc) rc.onclick = () => wizard(root, ctx, { cancel: again });
     root.querySelector("#back").onclick = ctx.onDone;
   }
 
-  window.ReplaySetup = { wizard, progress, settings };
+  window.ReplaySetup = { wizard, progress, settings, signIn };
 })();

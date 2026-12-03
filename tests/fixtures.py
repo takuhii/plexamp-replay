@@ -148,3 +148,69 @@ class MockPlex:
     def close(self):
         self.httpd.shutdown()
         self.httpd.server_close()
+
+
+# plex.tv users used by the sign-in tests. "id" is the plex.tv user id, which Plex also uses as the
+# account id in play history (the server owner is always account 1).
+TV_USERS = {
+    "owner": {"id": 777001, "title": "Olivia Owner", "owned": True, "access": True},
+    "guest": {"id": 2, "title": "Gus Guest", "owned": False, "access": True},
+    "stranger": {"id": 99, "title": "Sam Stranger", "owned": False, "access": False},
+}
+
+
+class MockTv:
+    """A tiny stand-in for plex.tv: PIN sign-in, /user and /resources. Pins are approved instantly."""
+
+    def __init__(self, machine_id="abc"):
+        self.machine_id = machine_id
+        self.next_user = "owner"
+        self._pins = {}
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, obj, code=200):
+                body = json.dumps(obj).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _user(self):
+                tok = self.headers.get("X-Plex-Token", "")
+                return TV_USERS.get(tok.replace("tok-", "")) if tok.startswith("tok-") else None
+
+            def do_POST(self):
+                if urlparse(self.path).path == "/api/v2/pins":
+                    pid = len(outer._pins) + 1
+                    outer._pins[pid] = f"tok-{outer.next_user}"
+                    return self._send({"id": pid, "code": f"code{pid}"})
+                self._send({}, 404)
+
+            def do_GET(self):
+                p = urlparse(self.path).path
+                if p.startswith("/api/v2/pins/"):
+                    pid = int(p.rsplit("/", 1)[1])
+                    return self._send({"authToken": outer._pins.get(pid)})
+                u = self._user()
+                if u is None:
+                    return self._send({}, 401)
+                if p == "/api/v2/user":
+                    return self._send({"id": u["id"], "title": u["title"], "username": u["title"].lower()})
+                if p == "/api/v2/resources":
+                    if not u["access"]:
+                        return self._send([])
+                    return self._send([{"provides": "server", "clientIdentifier": outer.machine_id, "owned": u["owned"]}])
+                self._send({}, 404)
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()

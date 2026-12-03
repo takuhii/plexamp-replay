@@ -165,7 +165,11 @@ def _tv(path, client_id, token=None, method="GET", params=None, timeout=20):
         return json.loads(resp.read() or b"{}")
 
 
-def create_pin(client_id):
+def create_pin(client_id, link_code=False):
+    """Start a plex.tv sign-in. Normal: open auth_url. link_code=True: show the short code to enter at plex.tv/link."""
+    if link_code:
+        pin = _tv("/api/v2/pins", client_id, method="POST")
+        return {"id": pin["id"], "code": pin["code"], "auth_url": "https://plex.tv/link", "link_code": pin["code"]}
     pin = _tv("/api/v2/pins", client_id, method="POST", params={"strong": "true"})
     auth = ("https://app.plex.tv/auth#?" + urllib.parse.urlencode({
         "clientID": client_id, "code": pin["code"], "context[device][product]": PRODUCT}))
@@ -199,3 +203,21 @@ def list_servers(client_id, token):
                             "connections": conns})
     servers.sort(key=lambda s: not s["owned"])
     return servers
+
+
+def identify_viewer(client_id, token, machine_id):
+    """Who is this plex.tv token, and may they use this server?
+
+    Returns {"id", "name", "owned"} or None when the account has no access to the server.
+    Their plex.tv user id is the same number Plex uses as the account id in play history
+    (the server owner is always account 1).
+    """
+    user = _tv("/api/v2/user", client_id, token)
+    if not user.get("id"):
+        raise PlexError("Plex did not say who you are. Please try signing in again.")
+    resources = _tv("/api/v2/resources", client_id, token, params={"includeHttps": 1, "includeRelay": 0})
+    for r in resources:
+        if "server" in (r.get("provides") or "") and r.get("clientIdentifier") == machine_id:
+            name = user.get("friendlyName") or user.get("title") or user.get("username") or f"User {user['id']}"
+            return {"id": int(user["id"]), "name": name, "owned": bool(r.get("owned"))}
+    return None

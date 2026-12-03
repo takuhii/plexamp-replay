@@ -24,6 +24,12 @@ CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist_key);
 CREATE INDEX IF NOT EXISTS idx_albums_artist ON albums(artist_key);
 CREATE TABLE IF NOT EXISTS accounts(id INTEGER PRIMARY KEY, name TEXT);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS sessions(
+  token_hash TEXT PRIMARY KEY, plex_user_id INT NOT NULL, name TEXT, is_admin INT NOT NULL,
+  created INT NOT NULL, expires INT NOT NULL, invite_id INT);
+CREATE TABLE IF NOT EXISTS invites(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT UNIQUE NOT NULL, account_id INT NOT NULL,
+  label TEXT, created INT NOT NULL, last_used INT, revoked INT NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS reports(
   year INT NOT NULL, account_id INT NOT NULL, generated_at INT NOT NULL,
   partial INT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(year, account_id));
@@ -38,6 +44,8 @@ def connect(path=None):
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.executescript(SCHEMA)
+    if "invite_id" not in {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}:
+        conn.execute("ALTER TABLE sessions ADD COLUMN invite_id INT")  # databases created before invites
     return conn
 
 

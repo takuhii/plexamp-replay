@@ -45,6 +45,11 @@ DEFAULT_ACCOUNT_ID = _int("DEFAULT_ACCOUNT_ID", 0)
 HIDE_ACCOUNT_NAMES = _bool("REPLAY_HIDE_ACCOUNT_NAMES")
 # If set, changing settings or triggering syncs requires this password (X-Replay-Admin header).
 ADMIN_PASSWORD = os.environ.get("REPLAY_ADMIN_PASSWORD", "")
+# Require each viewer to sign in with Plex (they see only their own recap; the server owner sees all).
+# Unset = use the Settings screen. true/false here overrides it (handy to recover from a lock-out).
+REQUIRE_SIGNIN = None if os.environ.get("REPLAY_REQUIRE_SIGNIN") is None else _bool("REPLAY_REQUIRE_SIGNIN")
+# auto | open | signin. Unset = use the Settings screen. See replay/access.py.
+ACCESS_MODE = (os.environ.get("REPLAY_ACCESS_MODE") or "").strip().lower() or None
 # Minutes between automatic syncs from Plex (0 disables).
 SYNC_INTERVAL_MINUTES = _int("SYNC_INTERVAL_MINUTES", 60)
 

@@ -31,17 +31,22 @@
   const trackArt = (t, cls) => albumArt(t.album_key, t.album || t.name, cls);
 
   async function api(path, opts = {}, retried = false) {
-    const headers = { ...(opts.headers || {}) };
+    const headers = { "X-Replay": "1", ...(opts.headers || {}) };
     if (opts.body) headers["Content-Type"] = "application/json";
     const pw = sessionStorage.getItem("replayAdmin");
     if (pw) headers["X-Replay-Admin"] = pw;
     const res = await fetch(path, { ...opts, headers });
     const body = await res.json().catch(() => ({}));
-    if (res.status === 401 && !retried) {
+    if (res.status === 401 && body.code === "admin_password" && !retried) {
       const entered = window.prompt("Admin password for PlexAmp RePlay:");
       if (entered) { sessionStorage.setItem("replayAdmin", entered); return api(path, opts, true); }
     }
-    if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+    if (res.status === 401 && body.code === "signin_required" && window.__onSignin) window.__onSignin();
+    if (!res.ok) {
+      const err = new Error(body.error || `Request failed (${res.status})`);
+      err.signin = body.code === "signin_required";
+      throw err;
+    }
     return body;
   }
 
@@ -645,21 +650,39 @@
       const start = slideId ? Math.max(0, state.slides.findIndex((s) => s.id === slideId)) : 0;
       go(start);
     } catch (err) {
+      if (err.signin) return; // the sign-in screen is already showing
       app.innerHTML = `<div class="landing"><div class="logo">${LOGO}PlexAmp RePlay</div><div class="msg">${esc(err.message)}</div><div class="acts" style="margin-top:16px"><button class="btn" data-act="years">Back</button></div></div>`;
     }
   }
 
   const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#c6f432"/><path d="M32 16a16 16 0 1 1-15.2 11" fill="none" stroke="#1a0b3b" stroke-width="6" stroke-linecap="round"/><path d="M12 14v16h16z" fill="#1a0b3b"/><circle cx="32" cy="32" r="4" fill="#ff5fa2"/></svg>`;
   const setupCtx = () => ({ api, onDone: showLanding });
+  window.__onSignin = () => { stopTimer(); state.slides = []; ReplaySetup.signIn(app, setupCtx()); };
 
   async function showLanding() {
     state.slides = []; stopTimer();
     app.innerHTML = `<div class="landing"><p class="kicker">Loading…</p></div>`;
-    let setup, info;
-    try { setup = await api("/api/setup"); info = await api("/api/years"); }
-    catch (err) { app.innerHTML = `<div class="landing"><div class="msg">Couldn't reach the server: ${esc(err.message)}</div></div>`; return; }
-    if (!setup.configured) return ReplaySetup.wizard(app, setupCtx());
+    let setup, info, me;
+    try {
+      setup = await api("/api/setup");
+      if (!setup.configured) return ReplaySetup.wizard(app, setupCtx());
+      me = await api("/api/auth/me");
+      if (me.signin_required && !me.signed_in) return ReplaySetup.signIn(app, setupCtx());
+      info = await api("/api/years");
+    } catch (err) {
+      if (err.signin) return; // the sign-in screen is already showing
+      app.innerHTML = `<div class="landing"><div class="msg">Couldn't reach the server: ${esc(err.message)}</div></div>`; return;
+    }
+    const isOwner = !me.signin_required || !!(me.user && me.user.is_admin);
     const accts = info.accounts.filter((a) => a.plays > 0);
+    if (!accts.length && !isOwner) {
+      app.innerHTML = `<div class="landing"><div class="logo">${LOGO}PlexAmp RePlay</div>
+        <h1 class="big" style="margin-top:2rem">No listening history yet.</h1>
+        <p class="sub">Signed in as ${esc(me.user.name)}, but nothing has been recorded for this account on the server yet. Once you've listened to some music it will appear here.</p>
+        <div class="acts" style="margin-top:16px"><button class="btn alt" id="signout">Sign out</button></div></div>`;
+      app.querySelector("#signout").onclick = async () => { await api("/api/auth/logout", { method: "POST", body: "{}" }); showLanding(); };
+      return;
+    }
     if (!accts.length) {
       if (setup.sync && setup.sync.state === "running") return ReplaySetup.progress(app, setupCtx());
       app.innerHTML = `<div class="landing"><div class="logo">${LOGO}PlexAmp RePlay</div>
@@ -676,12 +699,25 @@
         <div class="logo">${LOGO}PlexAmp RePlay</div>
         <h1 class="huge" style="margin-top:2rem;font-size:clamp(2.8rem,15vw,4.6rem)">Your music,<br><span class="hl" style="color:var(--lime)">replayed.</span></h1>
         <p class="sub">Pick a year to replay. Everything here comes from your own Plex listening history.</p>
+        ${me.claim_needed && isOwner ? `<div class="msg" style="margin-top:1.2rem"><b>Several people listen on this server.</b> Sign in as the server owner to give everyone their own private recap.<div style="margin-top:12px"><button class="btn" id="claim">Set up private recaps</button></div></div>` : ""}
         ${accts.length > 1 ? `<div class="acct" role="group" aria-label="Plex account">${accts.map((a) => `<button class="${a.id === acct.id ? "on" : ""}" data-pick="${a.id}">${esc(a.name)}</button>`).join("")}</div>` : ""}
         <div class="years">${acct.years.map((y) => `<button class="ycard" data-year="${y.year}"><div><b>${y.year}</b><small>${fmt(y.plays)} plays${y.year >= now ? " · year to date" : ""}</small></div><span class="go">▶</span></button>`).join("")}</div>
-        <p class="sm" style="margin-top:auto;padding-top:24px">${info.last_ingest ? `Updated ${new Date(info.last_ingest * 1000).toLocaleString("en-GB")} · ` : ""}<a href="#settings" id="settings" style="color:inherit">Settings</a></p></div>`;
+        <p class="sm" style="margin-top:auto;padding-top:24px">${[
+          info.last_ingest ? `Updated ${new Date(info.last_ingest * 1000).toLocaleString("en-GB")}` : "",
+          isOwner ? `<a href="#settings" id="settings" style="color:inherit">Settings</a>` : "",
+          me.signed_in ? esc(me.user.name) : "",
+          me.signed_in ? `<a href="#out" id="signout" style="color:inherit">Sign out</a>` : "",
+        ].filter(Boolean).join(" · ")}</p></div>`;
       app.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => { acct = accts.find((a) => a.id === +b.dataset.pick); state.account = acct.id; draw(); }));
       app.querySelectorAll("[data-year]").forEach((b) => b.addEventListener("click", () => startStory(+b.dataset.year, acct.id)));
-      app.querySelector("#settings").addEventListener("click", (e) => { e.preventDefault(); ReplaySetup.settings(app, setupCtx()); });
+      const st = app.querySelector("#settings");
+      if (st) st.addEventListener("click", (e) => { e.preventDefault(); ReplaySetup.settings(app, setupCtx()); });
+      const so = app.querySelector("#signout");
+      if (so) so.addEventListener("click", async (e) => { e.preventDefault(); await api("/api/auth/logout", { method: "POST", body: "{}" }); state.account = null; showLanding(); });
+      const cl = app.querySelector("#claim");
+      if (cl) cl.addEventListener("click", () => ReplaySetup.signIn(app, setupCtx(), {
+        message: "Sign in as the Plex server owner. After that, everyone else signs in with their own Plex account and sees only their own recap.",
+        cancel: showLanding }));
     };
     draw();
   }

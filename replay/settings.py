@@ -31,6 +31,9 @@ def load():
         "client_id": s.get("client_id", ""),
         "account_id": s.get("account_id"),
         "last_full_sync": s.get("last_full_sync", 0),
+        "machine_id": s.get("machine_id", ""),
+        "access_mode": s.get("access_mode") or ("signin" if s.get("require_signin") else "auto"),
+        "owner_verified": bool(s.get("owner_verified", False)),
     }
     if not out["source"]:
         if out["plex_url"] and out["plex_token"]:
@@ -81,4 +84,5 @@ def public():
         "insecure_tls": s["insecure_tls"],
         "account_id": s["account_id"],
         "from_environment": bool(config.PLEX_URL and config.PLEX_TOKEN),
+        "signin_available": s["source"] == "api",
     }
