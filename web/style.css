@@ -35,9 +35,18 @@ img { display: block; }
 .topline .l, .topline .r { display: flex; gap: 8px; align-items: center; }
 
 .stage { position: absolute; inset: 0; }
-.slide { position: absolute; inset: 0; isolation: isolate; display: flex; flex-direction: column; justify-content: center; padding: calc(var(--safe-t) + 70px) 26px calc(var(--safe-b) + 40px); overflow: hidden; opacity: 0; animation: fadein .45s ease forwards; }
+.slide { position: absolute; inset: 0; isolation: isolate; overflow: hidden; opacity: 0; animation: fadein .45s ease forwards; }
+/* Each slide's content lives in its own scroll area, so nothing can ever be clipped on a short screen. */
+.slide-body { height: 100%; display: flex; flex-direction: column; padding: calc(var(--safe-t) + 70px) 26px calc(var(--safe-b) + 40px); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.slide-body::-webkit-scrollbar { display: none; }
+/* Auto margins centre short slides, and let tall ones start at the top and scroll. */
+.slide-body::before, .slide-body::after { content: ""; margin: auto; flex: none; }
+
 .slide.out { animation: fadeout .3s ease forwards; pointer-events: none; }
-.slide.scroll { justify-content: flex-start; }
+.slide.scroll .slide-body::before { display: none; }
+.slide.scroll .slide-body::after { margin: 0; height: 28px; }
+/* List slides keep their heading fixed and scroll the list (.scrollbox) instead. */
+.slide.scroll:not(.scroll-all) .slide-body { overflow-y: hidden; }
 @keyframes fadein { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
 @keyframes fadeout { to { opacity: 0; transform: scale(.98); } }
 
@@ -87,7 +96,7 @@ img { display: block; }
 .row.big-row { padding: 12px 14px 12px 12px; }
 .row.big-row .art { width: 72px; border-radius: 14px; }
 .row.big-row .t { font-size: 1.2rem; }
-.scrollbox { flex: 1; overflow-y: auto; margin: .9rem -26px 0; padding: 0 26px 30px; -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior: contain; }
+.scrollbox { flex: 1; min-height: 0; overflow-y: auto; margin: .9rem -26px 0; padding: 0 26px 30px; -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior: contain; }
 .scrollbox::-webkit-scrollbar { display: none; }
 .scrollbox .list { margin-top: 0; }
 

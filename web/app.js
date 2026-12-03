@@ -511,9 +511,10 @@
     state.idx = i;
     const s = state.slides[i];
     const el = document.createElement("section");
-    el.className = `slide ${s.scroll ? "scroll" : ""}`;
+    const hasBox = s.html.includes('class="scrollbox"');
+    el.className = `slide ${s.scroll ? "scroll" : ""} ${s.scroll && !hasBox ? "scroll-all" : ""}`;
     el.style.cssText = themeStyle(s.theme);
-    el.innerHTML = `<div class="bg"></div>${s.html}${i === 0 ? "" : ""}`;
+    el.innerHTML = `<div class="bg"></div><div class="slide-body">${s.html}</div>`;
     stageEl.appendChild(el);
     runCounters(el);
     [...barsEl.children].forEach((b, n) => { b.classList.toggle("done", n < i); b.firstChild.style.width = n < i ? "100%" : "0"; });
