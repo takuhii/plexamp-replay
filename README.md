@@ -1,23 +1,23 @@
-# PlexAmp RePlay
+# RePlay
 
-Your year in music, replayed. PlexAmp RePlay turns your Plex listening history into a swipeable,
+Your year in music, replayed. RePlay turns your Plex listening history into a swipeable,
 story-style recap: your top artists, tracks and albums, genres and decades, listening habits,
 discoveries and more. Pick any year, on your phone or computer.
 
 * **Music only.** Films and TV are never read or shown.
 * **Self-hosted and private.** It runs on your own machine and only talks to your own Plex server.
 * **Read-only.** It never changes anything in Plex.
-* **Any Plex server.** Docker, NAS, Windows, Linux or macOS: it uses Plex's normal HTTP API.
+* **Works with Plex.** Any Plex Media Server (Docker, NAS, Windows, Linux or macOS), through the standard Plex HTTP API.
 
-> PlexAmp RePlay is an independent project and is not affiliated with Plex Inc. or Spotify.
+> RePlay is an independent project. It is not affiliated with, endorsed by or sponsored by Plex, Spotify or Apple.
 
 ## Quick start (about 5 minutes)
 
 You need Docker with Compose, and a Plex server with a music library that has some listening history.
 
 ```bash
-git clone <this repository> plexamp-replay
-cd plexamp-replay
+git clone <this repository> replay-music
+cd replay-music
 mkdir -p data          # your recaps and settings live here
 docker compose up -d --build
 ```
@@ -42,8 +42,8 @@ Save this as `docker-compose.yml` in an empty folder, then run `mkdir data && do
 ```yaml
 services:
   replay:
-    image: ghcr.io/takuhii/plexamp-replay:latest
-    container_name: plexamp-replay
+    image: ghcr.io/takuhii/replay-music:latest
+    container_name: replay-music
     restart: unless-stopped
     user: "1000:1000"          # your user id: run `id`
     environment:
@@ -65,7 +65,7 @@ Images are published for `amd64`, `arm64` (Raspberry Pi 4/5) and `armv7`. Update
 
 * **Address:** `http://<server-ip>:32400`. If Plex runs on the same machine as Docker, use the machine's LAN
   IP, not `localhost` (inside a container `localhost` is the container itself).
-* **Token:** see Plex's guide, [Finding an authentication token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/).
+* **Token:** see the Plex support article, [Finding an authentication token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/).
   Use the token of the Plex account that owns the server so every account's history is visible.
 
 You can also skip the setup screen by setting `PLEX_URL` and `PLEX_TOKEN` in `docker-compose.yml`.
@@ -81,7 +81,7 @@ You can also skip the setup screen by setting `PLEX_URL` and `PLEX_TOKEN` in `do
 
 ## Everyone signs in with their own Plex account
 
-If several people listen on your server, PlexAmp RePlay can give each of them a private recap. It's
+If several people listen on your server, RePlay can give each of them a private recap. It's
 **automatic**: there's nothing to configure.
 
 1. Open the app and, when the banner says so, **sign in as the Plex server owner once**. That proves sign-in
@@ -157,7 +157,7 @@ Everything works with defaults. Set these in `.env` (see `.env.example`) or unde
 * Changing settings and syncing is only allowed from private network addresses (or, with sign-in on, the owner). Set `REPLAY_ADMIN_PASSWORD`
   if other people share your network.
 * Your Plex token is stored in `data/settings.json` (permissions `600`) and is never sent to the browser.
-  Sign-in uses Plex's own sign-in page, so the app never sees your Plex password.
+  Sign-in uses the official Plex sign-in page, so the app never sees your Plex password.
 * Network requests: your Plex server (to read history, library and artwork) and, only while you use
   "Sign in with Plex", plex.tv. Nothing else. No analytics, no external fonts, scripts or CDNs.
 * The container runs as a non-root user with a read-only filesystem and no extra capabilities.
@@ -180,8 +180,8 @@ Everything works with defaults. Set these in `.env` (see `.env.example`) or unde
 * **Long mixes and DJ sets** (20+ minutes by default) count toward plays and time, get their own
   "Marathons" slide, and are kept out of Top tracks.
 * Plays of tracks that have since been removed from Plex are kept, with an **estimated** length.
-* Albums by "Various Artists" credit the **real track artist** from Plex's metadata.
-* **Genres** come from Plex's metadata only. Nothing is invented or fetched from elsewhere.
+* Albums by "Various Artists" credit the **real track artist** from Plex metadata.
+* **Genres** come from Plex metadata only. Nothing is invented or fetched from elsewhere.
 * **"New" artists** means first played in that year within the history Plex has kept, and the app says so.
 * **Suggestions** (the "Next up" slide) use only your own library and top genres, and are labelled as
   suggestions, not statistics.
@@ -214,7 +214,7 @@ docker compose exec replay python -m replay status
 
 ## Advanced: database source
 
-Linux users with Plex on the same machine can read Plex's database instead of using the API. It's optional
+Linux users with Plex on the same machine can read the Plex database instead of using the API. It's optional
 and documented in [docs/database-source.md](docs/database-source.md).
 
 ## Development
@@ -226,6 +226,12 @@ REPLAY_DATA_DIR=./data TZ=UTC python -m replay serve
 
 The app is plain Python (standard library only) and plain HTML/CSS/JS, with no build step.
 Maintainers: see [docs/releasing.md](docs/releasing.md) for publishing a new image.
+
+## Trademarks
+
+Plex and Plex Media Server are trademarks of Plex, Inc. RePlay uses these names only to describe
+compatibility and is not affiliated with or endorsed by Plex. It uses no Plex logos or artwork.
+Spotify and Apple Music are trademarks of their respective owners.
 
 ## Licence
 

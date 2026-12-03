@@ -1,6 +1,6 @@
 # Advanced: reading the Plex database instead of the API
 
-PlexAmp RePlay normally talks to your Plex server over its HTTP API (Settings → Connect). That works
+RePlay normally talks to your Plex server over its HTTP API (Settings → Connect). That works
 for any install and is what almost everyone should use.
 
 The database source is an alternative for **Linux installs where Plex runs on the same machine**.
@@ -24,7 +24,7 @@ Requirements: Linux, Plex on the same host, `python3` and `sudo` for the host us
 
 ## Artwork
 
-By default artwork comes from the Plex API. In database mode there is no token, so mount Plex's metadata
+By default artwork comes from the Plex API. In database mode there is no token, so mount the Plex metadata
 folder read-only so the app can read artwork files, and add to `docker-compose.yml`:
 
 ```yaml
@@ -39,10 +39,10 @@ installed in the image (`pip install pillow`), in which case small thumbnails ar
 ## Scheduling
 
 ```
-0 * * * * /path/to/plexamp-replay/scripts/refresh-db.sh >> /path/to/plexamp-replay/data/refresh.log 2>&1
+0 * * * * /path/to/replay-music/scripts/refresh-db.sh >> /path/to/replay-music/data/refresh.log 2>&1
 ```
 
-## What the database path does about Plex's quirks
+## What the database path does about Plex quirks
 
 * `metadata_item_views.guid` does not uniquely identify a track (shared GUIDs, deleted GUIDs), so plays
   are resolved by GUID, then title, then artist/album/title names, and kept as "history-only" if nothing

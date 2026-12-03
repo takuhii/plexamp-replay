@@ -3,8 +3,8 @@ services:
     # Builds from this folder (about a minute, no downloads beyond the Python base image).
     build: .
     # Or skip building and use the published image (remove `build` and set):
-    # image: ghcr.io/takuhii/plexamp-replay:latest
-    container_name: plexamp-replay
+    # image: ghcr.io/takuhii/replay-music:latest
+    container_name: replay-music
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:

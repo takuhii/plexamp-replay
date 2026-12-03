@@ -1,4 +1,4 @@
-/* PlexAmp RePlay front-end. No dependencies, no build step, no external requests. */
+/* RePlay front-end. No dependencies, no build step, no external requests. */
 (() => {
   "use strict";
 
@@ -40,7 +40,7 @@
     const res = await fetch(path, { ...opts, headers });
     const body = await res.json().catch(() => ({}));
     if (res.status === 401 && body.code === "admin_password" && !retried) {
-      const entered = window.prompt("Admin password for PlexAmp RePlay:");
+      const entered = window.prompt("Admin password for RePlay:");
       if (entered) { sessionStorage.setItem("replayAdmin", entered); return api(path, opts, true); }
     }
     if (res.status === 401 && body.code === "signin_required" && window.__onSignin) window.__onSignin();
@@ -88,7 +88,7 @@
     add({
       id: "intro", section: "Intro", theme: "violet", ms: 6500,
       html: `${covers.length >= 4 ? `<div class="mosaic">${covers.map(([k, n]) => albumArt(k, n)).join("")}</div>` : ""}
-        <p class="kicker rise">${r.meta.partial ? "Year to date" : "PlexAmp RePlay"}</p>
+        <p class="kicker rise">${r.meta.partial ? "Year to date" : "RePlay"}</p>
         <h1 class="huge rise" style="--d:.15s">Your<br>${y},<br><span class="hl">in music.</span></h1>
         <p class="sub rise" style="--d:.5s">${esc(r.meta.label)}</p>
         <p class="hint">Tap to continue</p>`,
@@ -659,7 +659,7 @@
       go(start);
     } catch (err) {
       if (err.signin) return; // the sign-in screen is already showing
-      app.innerHTML = `<div class="landing"><div class="logo">${LOGO}PlexAmp RePlay</div><div class="msg">${esc(err.message)}</div><div class="acts" style="margin-top:16px"><button class="btn" data-act="years">Back</button></div></div>`;
+      app.innerHTML = `<div class="landing"><div class="logo">${LOGO}RePlay</div><div class="msg">${esc(err.message)}</div><div class="acts" style="margin-top:16px"><button class="btn" data-act="years">Back</button></div></div>`;
     }
   }
 
@@ -684,7 +684,7 @@
     const isOwner = !me.signin_required || !!(me.user && me.user.is_admin);
     const accts = info.accounts.filter((a) => a.plays > 0);
     if (!accts.length && !isOwner) {
-      app.innerHTML = `<div class="landing"><div class="logo">${LOGO}PlexAmp RePlay</div>
+      app.innerHTML = `<div class="landing"><div class="logo">${LOGO}RePlay</div>
         <h1 class="big" style="margin-top:2rem">No listening history yet.</h1>
         <p class="sub">Signed in as ${esc(me.user.name)}, but nothing has been recorded for this account on the server yet. Once you've listened to some music it will appear here.</p>
         <div class="acts" style="margin-top:16px"><button class="btn alt" id="signout">Sign out</button></div></div>`;
@@ -693,7 +693,7 @@
     }
     if (!accts.length) {
       if (setup.sync && setup.sync.state === "running") return ReplaySetup.progress(app, setupCtx());
-      app.innerHTML = `<div class="landing"><div class="logo">${LOGO}PlexAmp RePlay</div>
+      app.innerHTML = `<div class="landing"><div class="logo">${LOGO}RePlay</div>
         <div class="msg">No music plays have been imported yet.</div>
         <div class="acts" style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="syncnow">Sync from Plex now</button><button class="btn alt" id="settings">Settings</button></div></div>`;
       app.querySelector("#syncnow").onclick = async () => { try { await api("/api/sync", { method: "POST", body: "{}" }); } catch { /* progress screen shows errors */ } ReplaySetup.progress(app, setupCtx()); };
@@ -704,12 +704,12 @@
     const draw = () => {
       const now = new Date().getFullYear();
       app.innerHTML = `<div class="landing">
-        <div class="logo">${LOGO}PlexAmp RePlay</div>
+        <div class="logo">${LOGO}RePlay</div>
         <h1 class="huge" style="margin-top:2rem;font-size:clamp(2.8rem,15vw,4.6rem)">Your music,<br><span class="hl" style="color:var(--lime)">replayed.</span></h1>
         <p class="sub">Pick a year to replay. Everything here comes from your own Plex listening history.</p>
         ${me.claim_needed && isOwner ? `<div class="msg" style="margin-top:1.2rem"><b>Several people listen on this server.</b> Sign in as the server owner to give everyone their own private recap.<div style="margin-top:12px"><button class="btn" id="claim">Set up private recaps</button></div></div>` : ""}
         ${accts.length > 1 ? `<div class="acct" role="group" aria-label="Plex account">${accts.map((a) => `<button class="${a.id === acct.id ? "on" : ""}" data-pick="${a.id}">${esc(a.name)}</button>`).join("")}</div>` : ""}
-        <div class="years">${acct.years.map((y) => `<button class="ycard" data-year="${y.year}"><div><b>${y.year}</b><small>${fmt(y.plays)} plays${y.year >= now ? " · year to date" : ""}</small></div><span class="go">▶</span></button>`).join("")}</div>
+        <div class="years">${acct.years.map((y) => `<button class="ycard" data-year="${y.year}"><div><b>${y.year}</b><small>${fmt(y.plays)} plays${y.year >= now ? " · year to date" : ""}</small></div><span class="go" aria-hidden="true">→</span></button>`).join("")}</div>
         <p class="sm" style="margin-top:auto;padding-top:24px">${[
           info.last_ingest ? `Updated ${new Date(info.last_ingest * 1000).toLocaleString("en-GB")}` : "",
           isOwner ? `<a href="#settings" id="settings" style="color:inherit">Settings</a>` : "",

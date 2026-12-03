@@ -39,7 +39,7 @@ class ApiError(Exception):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = f"PlexAmpRePlay/{__version__}"
+    server_version = f"RePlay/{__version__}"
     _viewer_loaded = False
     _viewer_value = None
 
@@ -604,7 +604,7 @@ def serve():
     store.connect().close()  # make sure the schema exists
     sync.start_scheduler()
     httpd = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
-    log.info("PlexAmp RePlay %s listening on %s:%s", __version__, config.HOST, config.PORT)
+    log.info("RePlay %s listening on %s:%s", __version__, config.HOST, config.PORT)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

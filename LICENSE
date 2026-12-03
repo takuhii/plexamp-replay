@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 PlexAmp RePlay contributors
+Copyright (c) 2026 RePlay contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -20,5 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-PlexAmp RePlay is an independent project. It is not affiliated with, endorsed by,
-or sponsored by Plex Inc. or Spotify. "Plex" and "Plexamp" are trademarks of Plex Inc.
+RePlay is an independent project. It is not affiliated with, endorsed by, or sponsored by
+Plex, Inc., Spotify or Apple. Plex and Plex Media Server are trademarks of Plex, Inc.; they are used here
+only to describe compatibility ("works with Plex"). "Spotify" and "Apple Music" are trademarks of their
+respective owners, and are mentioned only for comparison.

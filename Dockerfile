@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-LABEL org.opencontainers.image.title="PlexAmp RePlay" \
+LABEL org.opencontainers.image.title="RePlay" \
       org.opencontainers.image.description="A story-style year-in-music recap built from your Plex listening history" \
       org.opencontainers.image.licenses="MIT"
 

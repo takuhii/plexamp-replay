@@ -1,6 +1,6 @@
 # Security
 
-PlexAmp RePlay is designed for a **trusted home network**. It has no built-in HTTPS and, unless per-person
+RePlay is designed for a **trusted home network**. It has no built-in HTTPS and, unless per-person
 sign-in is active, no login. Please read the "Privacy and security" section of the README before exposing it
 anywhere beyond your own LAN. Do not port-forward it to the internet.
 

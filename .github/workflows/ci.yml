@@ -20,4 +20,4 @@ jobs:
       - name: Front-end syntax check
         run: node --check web/app.js && node --check web/setup.js
       - name: Docker image builds
-        run: docker build -t plexamp-replay:ci .
+        run: docker build -t replay-music:ci .

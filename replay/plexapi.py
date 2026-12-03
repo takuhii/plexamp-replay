@@ -12,7 +12,7 @@ import urllib.request
 from . import __version__
 
 log = logging.getLogger("replay.plexapi")
-PRODUCT = "PlexAmp RePlay"
+PRODUCT = "RePlay"
 
 
 class PlexError(Exception):

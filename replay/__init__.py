@@ -1,3 +1,3 @@
-"""PlexAmp RePlay: a Spotify Wrapped-style annual music recap built from Plex history."""
+"""RePlay: a story-style year-in-music recap built from your Plex listening history."""
 
-__version__ = "1.0.4"
+__version__ = "1.1.1"

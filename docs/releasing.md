@@ -1,7 +1,7 @@
 # Releasing
 
 Images are built and published by GitHub Actions to the GitHub Container Registry (GHCR) at
-`ghcr.io/takuhii/plexamp-replay`. Nothing needs installing locally and no secrets need adding:
+`ghcr.io/takuhii/replay-music`. Nothing needs installing locally and no secrets need adding:
 the workflow signs in with the repository's built-in `GITHUB_TOKEN`.
 
 The image path is filled in automatically from the repository owner (`github.repository_owner`), so
@@ -29,12 +29,12 @@ The image path is filled in automatically from the repository owner (`github.rep
 
 4. **Make the package public (once).** A package created by a workflow starts **private**, so nobody else
    can pull it until you change that:
-   GitHub → your profile → **Packages** → `plexamp-replay` → **Package settings** → **Change visibility** →
+   GitHub → your profile → **Packages** → `replay-music` → **Package settings** → **Change visibility** →
    **Public**. Optionally use **Connect repository** there to link it to this repo.
 
 5. **Test it** from any machine:
    ```bash
-   docker pull ghcr.io/takuhii/plexamp-replay:latest
+   docker pull ghcr.io/takuhii/replay-music:latest
    ```
 
 ## Later releases

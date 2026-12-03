@@ -1,4 +1,4 @@
-/* PlexAmp RePlay: first-run setup, sync progress and settings screens. */
+/* RePlay: first-run setup, sync progress and settings screens. */
 (() => {
   "use strict";
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -6,7 +6,7 @@
   const TOKEN_HELP = "https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/";
 
   function shell(inner) {
-    return `<div class="landing"><div class="logo">${LOGO}PlexAmp RePlay</div>${inner}</div>`;
+    return `<div class="landing"><div class="logo">${LOGO}RePlay</div>${inner}</div>`;
   }
 
   /* ---------- sync progress ---------- */
@@ -47,7 +47,7 @@
     const start = () => {
       root.innerHTML = shell(`
         <h1 class="huge" style="margin-top:1.6rem;font-size:clamp(2.6rem,13vw,4.2rem)">Connect<br><span style="color:var(--lime)">your Plex.</span></h1>
-        <p class="sub">PlexAmp RePlay only <b>reads</b> your music listening history. It never changes anything in Plex.</p>
+        <p class="sub">RePlay only <b>reads</b> your music listening history. It never changes anything in Plex.</p>
         <div class="acts" style="margin-top:1.4rem;display:flex;flex-direction:column;gap:12px">
           <button class="btn" id="signin" style="justify-content:center">Sign in with Plex</button>
           <button class="btn alt" id="manual" style="justify-content:center">Enter server address &amp; token</button>
@@ -151,7 +151,7 @@
         <button class="btn alt" id="link" style="justify-content:center">Use a link code instead</button>
         ${opts.cancel ? `<button class="btn alt" id="cancel" style="justify-content:center">Cancel</button>` : ""}</div>
       <div id="msg"></div>
-      <p class="sm" style="margin-top:1.4rem">Plex confirms who you are. PlexAmp RePlay never sees your password and doesn't keep your Plex token.</p>
+      <p class="sm" style="margin-top:1.4rem">Plex confirms who you are. RePlay never sees your password and doesn't keep your Plex token.</p>
       <p class="sm" style="margin-top:8px">No Plex login of your own (for example a Plex Home profile)? Ask the server owner for a personal link.</p>`);
     const say = (text, bad) => { const m = root.querySelector("#msg"); if (m) m.innerHTML = text ? `<div class="msg" ${bad ? 'role="alert"' : ""}>${text}</div>` : ""; };
     if (opts.cancel) root.querySelector("#cancel").onclick = opts.cancel;
@@ -226,7 +226,8 @@
         ${me.signed_in ? `<button class="btn alt" id="signout">Sign out</button>` : ""}
         ${s.from_environment ? "" : `<button class="btn alt" id="reconnect">Reconnect Plex</button>`}
         <button class="btn alt" id="back">Back</button></div>
-      <p class="sm" style="margin-top:1rem">Version ${esc(s.version)}. Full re-sync re-reads your whole Plex history and rebuilds every recap.</p><div id="msg"></div>`);
+      <p class="sm" style="margin-top:1rem">Version ${esc(s.version)}. Full re-sync re-reads your whole Plex history and rebuilds every recap.</p>
+      <p class="sm" style="margin-top:8px">Works with Plex. Plex is a trademark of Plex, Inc. RePlay is an independent project, not affiliated with or endorsed by Plex.</p><div id="msg"></div>`);
     const msg = (t) => { root.querySelector("#msg").innerHTML = t ? `<div class="msg" role="alert">${esc(t)}</div>` : ""; };
     const again = () => settings(root, ctx);
     const ownerSignIn = (message) => signIn(root, { ...ctx, onDone: again }, { message, cancel: again });
