@@ -63,7 +63,11 @@ def _open(req, timeout, insecure=False):
         raise PlexError("Could not verify the server's HTTPS certificate. Use http://, or tick "
                         "'allow self-signed certificate'.") from exc
     except urllib.error.URLError as exc:
-        raise PlexError(f"Could not reach Plex at {req.host}: {exc.reason}") from exc
+        hint = ""
+        if (req.host or "").split(":")[0] in ("localhost", "127.0.0.1", "::1", "[::1]"):
+            hint = (" Inside Docker, localhost is the container itself. "
+                    "Use your server's network address instead, e.g. http://192.168.1.10:32400.")
+        raise PlexError(f"Could not reach Plex at {req.host}.{hint}") from exc
     except TimeoutError as exc:
         raise PlexError(f"Timed out talking to Plex at {req.host}") from exc
 

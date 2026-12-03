@@ -179,6 +179,14 @@ class ApiSourceTests(Base):
         with self.assertRaises(plexapi.PlexError):
             dead.identity()
 
+    def test_localhost_error_explains_docker(self):
+        with self.assertRaises(plexapi.PlexError) as ctx:
+            plexapi.PlexServer("http://localhost:1", "x", "c").identity()
+        self.assertIn("Inside Docker", str(ctx.exception))
+        with self.assertRaises(plexapi.PlexError) as ctx:
+            plexapi.PlexServer("http://192.0.2.1:1", "x", "c").identity()  # TEST-NET, unroutable
+        self.assertNotIn("Inside Docker", str(ctx.exception))
+
     def test_url_normalisation(self):
         self.assertEqual(plexapi.normalise_url("192.168.1.5"), "http://192.168.1.5:32400")
         self.assertEqual(plexapi.normalise_url("https://plex.example.com/web/index.html"), "https://plex.example.com")
