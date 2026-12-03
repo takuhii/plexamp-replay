@@ -89,11 +89,24 @@ class PlexServer:
 
     def get_json(self, path, params=None, timeout=90):
         with _open(self._request(path, params), timeout, self.insecure) as resp:
-            try:
-                data = json.loads(resp.read())
-            except ValueError as exc:
-                raise PlexError("Plex did not return JSON. Is this a Plex Media Server address?") from exc
-        return data.get("MediaContainer", data)
+            raw = resp.read()
+            ctype = resp.headers.get("Content-Type", "")
+            status = getattr(resp, "status", "?")
+        if not raw.strip():
+            # Some Plex endpoints answer an empty page with no body at all.
+            return {}
+        try:
+            # strict=False tolerates raw control characters in titles/tags, which Plex can emit.
+            data = json.loads(raw.decode("utf-8-sig", errors="replace"), strict=False)
+        except ValueError as exc:
+            snippet = raw[:80].decode("utf-8", errors="replace").replace("\n", " ").strip()
+            log.warning("Non-JSON reply from Plex: path=%s status=%s content-type=%s body=%r",
+                        path, status, ctype, snippet)
+            raise PlexError(
+                f"Plex did not return JSON for {path} (HTTP {status}, {ctype or 'no content type'}; "
+                f"starts with: {snippet!r}). If this is not a Plex Media Server address, "
+                "check the URL and port, and that no proxy is in front of it.") from exc
+        return data.get("MediaContainer", data) if isinstance(data, dict) else {}
 
     def get_bytes(self, path, params=None, timeout=60):
         with _open(self._request(path, params), timeout, self.insecure) as resp:
