@@ -3,6 +3,8 @@
   "use strict";
 
   const app = document.getElementById("app");
+  // Hide artwork that fails to load so the letter tile shows through (no inline handlers: the CSP forbids them).
+  app.addEventListener("error", (e) => { if (e.target && e.target.tagName === "IMG") e.target.remove(); }, true);
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const NF = new Intl.NumberFormat("en-GB");
   const state = { meta: null, account: null, year: null, report: null, slides: [], idx: 0, paused: reduceMotion, timer: null, t0: 0, elapsed: 0 };
@@ -23,7 +25,7 @@
     const initial = esc((name || "?").trim().charAt(0).toUpperCase());
     const w = /hero-art/.test(cls) ? 480 : 160;
     const src = key ? `/art/${kind}/${encodeURIComponent(key)}?w=${w}` : "";
-    return `<div class="art ${cls}" style="--h:${hash(name || key || "x") % 360}"><span>${initial}</span>${src ? `<img loading="lazy" decoding="async" alt="" src="${src}" onerror="this.remove()">` : ""}</div>`;
+    return `<div class="art ${cls}" style="--h:${hash(name || key || "x") % 360}"><span>${initial}</span>${src ? `<img loading="lazy" decoding="async" alt="" src="${src}">` : ""}</div>`;
   }
   const artistArt = (e, cls) => art("artist", e.key ?? e.artist_key, e.name, cls);
   const albumArt = (key, name, cls) => art("album", key, name, cls);
@@ -459,7 +461,7 @@
   function notesSlide(r) {
     const q = r.quality;
     return {
-      id: "notes", section: "Finale", theme: "night", hold: true, scroll: true,
+      id: "notes", extra: true, section: "Finale", theme: "night", hold: true, scroll: true,
       html: `<p class="kicker rise">Behind the numbers</p>
         <h2 class="mid rise" style="--d:.1s">How this recap was made</h2>
         <div class="list" style="margin-top:1rem">
@@ -490,7 +492,7 @@
   }
 
   function renderBars() {
-    barsEl.innerHTML = state.slides.map(() => "<i><b></b></i>").join("");
+    barsEl.innerHTML = state.slides.filter((s) => !s.extra).map(() => "<i><b></b></i>").join("");
     app.querySelector(".yr").textContent = state.year;
     updatePauseIcon();
   }
@@ -517,7 +519,12 @@
     el.innerHTML = `<div class="bg"></div><div class="slide-body">${s.html}</div>`;
     stageEl.appendChild(el);
     runCounters(el);
-    [...barsEl.children].forEach((b, n) => { b.classList.toggle("done", n < i); b.firstChild.style.width = n < i ? "100%" : "0"; });
+    const bi = s.extra ? barsEl.children.length : i; // extra slides sit "after" the story: every segment is full
+    [...barsEl.children].forEach((b, n) => {
+      const full = n < bi || (n === bi && s.hold); // held slides never auto-advance, so their segment is full
+      b.classList.toggle("done", full);
+      b.firstChild.style.width = full ? "100%" : "0";
+    });
     history.replaceState(null, "", `#${state.year}/${s.id}`);
     state.elapsed = 0;
     if (!s.hold && !state.paused) startTimer(s.ms || DEFAULT_MS);
@@ -628,7 +635,7 @@
   function openNotes() {
     const notes = notesSlide(state.report);
     let i = state.slides.findIndex((s) => s.id === "notes");
-    if (i < 0) { state.slides.push(notes); i = state.slides.length - 1; renderBars(); }
+    if (i < 0) { state.slides.push(notes); i = state.slides.length - 1; }
     go(i);
   }
 

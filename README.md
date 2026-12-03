@@ -162,6 +162,13 @@ Everything works with defaults. Set these in `.env` (see `.env.example`) or unde
   "Sign in with Plex", plex.tv. Nothing else. No analytics, no external fonts, scripts or CDNs.
 * The container runs as a non-root user with a read-only filesystem and no extra capabilities.
 * "Hide account names" is useful before sharing screenshots.
+* **Strongly recommended:** set `REPLAY_ADMIN_PASSWORD` if anyone else uses your network. Until the owner has
+  signed in once or a password is set, the first person to open the page could change the Plex connection.
+* The app speaks plain HTTP. If you want HTTPS (for example for remote access over a VPN), put it behind a
+  reverse proxy that terminates TLS and sets `X-Forwarded-For` and `X-Forwarded-Proto`. Settings changes
+  through a proxy always require the owner's Plex sign-in or `REPLAY_ADMIN_PASSWORD`, and session cookies are
+  marked `Secure` automatically.
+* Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
 ## How the numbers are calculated
 

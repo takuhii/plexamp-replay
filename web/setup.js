@@ -216,7 +216,7 @@
       <p class="sm">For people without a Plex login of their own, like Plex Home profiles. Each link opens one account's recap on that device. Revoke it any time.</p>
       <div class="list" id="invites" style="margin-top:.8rem">${invites.map((i) => `<div class="row"><div class="tx"><div class="t trunc">${esc(i.label)}</div><div class="s">${esc(i.account_name)}${i.last_used ? " · used " + new Date(i.last_used * 1000).toLocaleDateString("en-GB") : " · not used yet"}</div></div><button class="chip" data-revoke="${i.id}">Revoke</button></div>`).join("") || `<div class="sm">No links yet.</div>`}</div>
       <form id="inv" class="form" style="margin-top:12px"><label>Account<select name="account">${accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
-        <label>Label (optional)<input name="label" placeholder="Ethan's iPad" maxlength="60"></label>
+        <label>Label (optional)<input name="label" placeholder="Kitchen iPad" maxlength="60"></label>
         <button class="btn" type="submit" style="align-self:flex-start">Create link</button></form>
       <div id="newlink"></div>` : ""}
 
@@ -250,8 +250,9 @@
         const r = await ctx.api("/api/auth/invites", { method: "POST", body: JSON.stringify({ account_id: +f.get("account"), label: f.get("label") }) });
         const url = location.origin + r.path;
         root.querySelector("#newlink").innerHTML = `<div class="msg" style="margin-top:12px"><b>Copy this link now. It won't be shown again.</b>
-          <input readonly value="${esc(url)}" style="width:100%;margin-top:8px;padding:10px;border-radius:10px;border:0;font:inherit" onclick="this.select()">
+          <input readonly value="${esc(url)}" style="width:100%;margin-top:8px;padding:10px;border-radius:10px;border:0;font:inherit">
           <button class="btn" id="copy" style="margin-top:8px">Copy link</button></div>`;
+        root.querySelector("#newlink input").addEventListener("click", (ev) => ev.target.select());
         root.querySelector("#copy").onclick = async () => { try { await navigator.clipboard.writeText(url); root.querySelector("#copy").textContent = "Copied"; } catch { root.querySelector("#newlink input").select(); } };
       } catch (err) { msg(err.message); }
     };

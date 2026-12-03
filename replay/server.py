@@ -18,6 +18,8 @@ from . import __version__, access, analytics, artwork, config, plexapi, settings
 log = logging.getLogger("replay.server")
 KEY_RE = re.compile(r"^[^\s/\\]{1,300}$")
 MAX_BODY = 64 * 1024
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+       "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 COOKIE = "replay_session"
 SESSION_SECONDS = 30 * 86400
 MAX_PENDING_PINS = 100
@@ -42,7 +44,8 @@ class Handler(BaseHTTPRequestHandler):
     _viewer_value = None
 
     def log_message(self, fmt, *args):
-        log.info("%s %s", self.address_string(), fmt % args)
+        line = re.sub(r"/join/[^\s\"?]+", "/join/<redacted>", fmt % args)  # never log personal-link tokens
+        log.info("%s %s", self.address_string(), line)
 
     # ---- helpers ----
     def _send(self, code, body=b"", ctype="text/plain; charset=utf-8", extra=None):
@@ -52,6 +55,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", CSP)
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -95,6 +99,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._viewer_value = {"user_id": row["plex_user_id"], "name": row["name"], "is_admin": bool(row["is_admin"])}
         return self._viewer_value
 
+    def _cookie_flags(self):
+        https = self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https"
+        return "HttpOnly; SameSite=Lax" + ("; Secure" if https else "")
+
     def _create_session(self, viewer, invite_id=None):
         token = secrets.token_urlsafe(32)
         now = int(time.time())
@@ -109,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
             conn.close()
         if viewer["owned"] and not settings.load()["owner_verified"]:
             settings.save(owner_verified=True)  # the owner has proven sign-in works: automatic mode may activate
-        return {"Set-Cookie": f"{COOKIE}={token}; Path=/; Max-Age={SESSION_SECONDS}; HttpOnly; SameSite=Lax"}
+        return {"Set-Cookie": f"{COOKIE}={token}; Path=/; Max-Age={SESSION_SECONDS}; {self._cookie_flags()}"}
 
     def _end_session(self):
         raw = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
@@ -120,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
                     conn.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(raw.value.encode()).hexdigest(),))
             finally:
                 conn.close()
-        return {"Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"}
+        return {"Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; {self._cookie_flags()}"}
 
     # ---- access control ----
     def _password_ok(self):
@@ -146,6 +154,13 @@ class Handler(BaseHTTPRequestHandler):
             if self._viewer():
                 raise ApiError(403, "Only the Plex server owner can do this.")
             raise ApiError(401, "Sign in with Plex as the server owner to do this.", "signin_required")
+        if any(self.headers.get(h) for h in ("X-Forwarded-For", "Forwarded", "X-Real-IP")):
+            # Behind a proxy every visitor appears to come from a private address, so the LAN rule proves nothing.
+            if self._password_ok():
+                return
+            raise ApiError(401 if config.ADMIN_PASSWORD else 403,
+                           "Settings can't be changed through a reverse proxy unless REPLAY_ADMIN_PASSWORD is set.",
+                           "admin_password" if config.ADMIN_PASSWORD else None)
         try:
             ip = ipaddress.ip_address(self.client_address[0].split("%")[0])
             if getattr(ip, "ipv4_mapped", None):

@@ -464,7 +464,7 @@ class FlexibleAccessTests(SignInBase):
 
     def test_invite_link_gives_exactly_one_account(self):
         owner = self._owner_and_enable()
-        code, inv = http_call(self.base, "/api/auth/invites", {"account_id": 2, "label": "Ethan's iPad"}, jar=owner)
+        code, inv = http_call(self.base, "/api/auth/invites", {"account_id": 2, "label": "Kitchen iPad"}, jar=owner)
         self.assertEqual(code, 200)
         self.assertTrue(inv["path"].startswith("/join/"))
         # only a hash of the link is stored
@@ -490,7 +490,7 @@ class FlexibleAccessTests(SignInBase):
         self.assertEqual(http_call(self.base, "/api/auth/invites", {"account_id": 1}, jar=jar)[0], 403)  # not an admin
         # the owner can list and revoke it; the device is signed out immediately
         listing = http_call(self.base, "/api/auth/invites", jar=owner)[1]["invites"]
-        self.assertEqual((len(listing), listing[0]["label"], listing[0]["account_id"]), (1, "Ethan's iPad", 2))
+        self.assertEqual((len(listing), listing[0]["label"], listing[0]["account_id"]), (1, "Kitchen iPad", 2))
         self.assertEqual(http_call(self.base, "/api/auth/invites/revoke", {"id": inv["id"]}, jar=owner)[0], 200)
         self.assertEqual(http_call(self.base, "/api/years", jar=jar)[0], 401)
         self.assertEqual(http_call(self.base, inv["path"])[0], 404)           # link no longer works
@@ -501,6 +501,84 @@ class FlexibleAccessTests(SignInBase):
         self.assertEqual(http_call(self.base, "/api/auth/invites", {"account_id": 424242}, jar=owner)[0], 400)
         self.assertEqual(http_call(self.base, "/api/auth/invites", {}, jar=owner)[0], 400)
         self.assertEqual(http_call(self.base, "/api/auth/invites")[0], 401)   # anonymous can't even list
+
+
+class HardeningTests(Base):
+    def setUp(self):
+        super().setUp()
+        store.connect().close()
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (self.httpd.shutdown(), self.httpd.server_close()))
+
+    def headers_of(self, path, headers=None):
+        req = urllib.request.Request(self.base + path, headers=headers or {})
+        try:
+            return urllib.request.urlopen(req, timeout=10).headers
+        except urllib.error.HTTPError as e:
+            return e.headers
+
+    def test_security_headers_on_every_response(self):
+        for path in ("/", "/api/status", "/nope"):
+            h = self.headers_of(path)
+            self.assertIn("default-src 'self'", h["Content-Security-Policy"], path)
+            self.assertIn("script-src 'self'", h["Content-Security-Policy"])
+            self.assertEqual(h["X-Frame-Options"], "DENY")
+            self.assertEqual(h["X-Content-Type-Options"], "nosniff")
+
+    def test_front_end_has_no_inline_scripts_or_handlers(self):
+        # the CSP forbids them; this keeps them from creeping back in
+        import re
+        for f in ("index.html", "app.js", "setup.js"):
+            text = (config.WEB_DIR / f).read_text()
+            self.assertIsNone(re.search(r"""\son[a-z]+\s*=\s*["']""", text), f"inline handler in {f}")
+        html = (config.WEB_DIR / "index.html").read_text()
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("javascript:", html)
+
+    def test_proxied_requests_are_not_treated_as_trusted_lan(self):
+        code, res = http_call(self.base, "/api/sync", {}, {"X-Forwarded-For": "203.0.113.9"})
+        self.assertEqual(code, 403)
+        self.assertIn("proxy", res["error"])
+        self.assertEqual(http_call(self.base, "/api/sync", {})[0], 200)       # direct LAN request still fine
+
+    def test_proxied_admin_needs_the_password(self):
+        config.ADMIN_PASSWORD = "hunter2"
+        hdr = {"X-Forwarded-For": "203.0.113.9"}
+        self.assertEqual(http_call(self.base, "/api/sync", {}, hdr)[0], 401)
+        self.assertEqual(http_call(self.base, "/api/sync", {}, {**hdr, "X-Replay-Admin": "wrong"})[0], 401)
+        self.assertEqual(http_call(self.base, "/api/sync", {}, {**hdr, "X-Replay-Admin": "hunter2"})[0], 200)
+
+    def test_https_proxy_gets_secure_cookie(self):
+        # use an invite so no plex.tv is needed
+        c = store.connect()
+        with c:
+            c.execute("INSERT INTO accounts VALUES (5,'x')")
+            import hashlib
+            c.execute("INSERT INTO invites(token_hash, account_id, label, created) VALUES (?,5,'t',1)",
+                      (hashlib.sha256(b"tok").hexdigest(),))
+        c.close()
+        opener = urllib.request.build_opener(type("NoRedirect", (urllib.request.HTTPRedirectHandler,), {
+            "redirect_request": lambda *a, **k: None}))
+        for proto, secure in (("https", True), ("http", False)):
+            try:
+                opener.open(urllib.request.Request(self.base + "/join/tok", headers={"X-Forwarded-Proto": proto}), timeout=10)
+            except urllib.error.HTTPError as e:
+                cookie = e.headers["Set-Cookie"]
+                self.assertEqual("Secure" in cookie, secure, cookie)
+                self.assertIn("HttpOnly", cookie)
+                self.assertIn("SameSite=Lax", cookie)
+
+    def test_personal_link_tokens_are_not_logged(self):
+        with self.assertLogs("replay.server", level="INFO") as logs:
+            try:
+                urllib.request.urlopen(self.base + "/join/super-secret-token-123", timeout=10)
+            except urllib.error.HTTPError:
+                pass
+        text = "\n".join(logs.output)
+        self.assertNotIn("super-secret-token-123", text)
+        self.assertIn("/join/<redacted>", text)
 
 
 if __name__ == "__main__":
