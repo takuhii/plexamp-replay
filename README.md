@@ -1,0 +1,155 @@
+# PlexAmp RePlay
+
+Your year in music, replayed. PlexAmp RePlay turns your Plex listening history into a swipeable,
+story-style recap: your top artists, tracks and albums, genres and decades, listening habits,
+discoveries and more. Pick any year, on your phone or computer.
+
+* **Music only.** Films and TV are never read or shown.
+* **Self-hosted and private.** It runs on your own machine and only talks to your own Plex server.
+* **Read-only.** It never changes anything in Plex.
+* **Any Plex server.** Docker, NAS, Windows, Linux or macOS: it uses Plex's normal HTTP API.
+
+> PlexAmp RePlay is an independent project and is not affiliated with Plex Inc. or Spotify.
+
+## Quick start (about 5 minutes)
+
+You need Docker with Compose, and a Plex server with a music library that has some listening history.
+
+```bash
+git clone <this repository> plexamp-replay
+cd plexamp-replay
+mkdir -p data          # your recaps and settings live here
+docker compose up -d --build
+```
+
+(If your user ID isn't 1000, copy `.env.example` to `.env` and set `PUID`/`PGID` from `id` first.)
+
+Then open **http://\<this-machine\>:8765** in a browser (for example `http://192.168.1.20:8765`).
+
+1. Choose **Sign in with Plex** and approve the sign-in in the window that opens, then pick your server.
+   Prefer not to sign in? Choose **Enter server address & token** instead (see below).
+2. Pick whose recap should open first, then **Start importing**.
+3. Wait while your history is read. A big library can take a few minutes the first time.
+   After that, new plays sync automatically every hour.
+4. Pick a year and tap through your recap.
+
+That is it. No cron jobs, no database access, no scripts.
+
+### Finding your server address and token (manual option)
+
+* **Address:** `http://<server-ip>:32400`. If Plex runs on the same machine as Docker, use the machine's LAN
+  IP, not `localhost` (inside a container `localhost` is the container itself).
+* **Token:** see Plex's guide, [Finding an authentication token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/).
+  Use the token of the Plex account that owns the server so every account's history is visible.
+
+You can also skip the setup screen by setting `PLEX_URL` and `PLEX_TOKEN` in `docker-compose.yml`.
+
+## Using it
+
+* **Navigate:** tap right/left, swipe, or use the arrow keys. Press and hold to pause.
+* **Menu (top left):** jump to a section, replay, switch year, see how the numbers were made.
+* **Accounts:** if several Plex accounts have listening history, switch between them on the home screen.
+* **Years:** the current year is a "year to date" recap, clearly marked. Completed years are kept as they were
+  generated. Re-sync from **Settings** any time.
+* **Next year:** nothing to do. A new year appears on its own once it has plays.
+
+## Updating
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Your data lives in `./data` and is kept across updates.
+
+## Configuration
+
+Everything works with defaults. Set these in `.env` (see `.env.example`) or under `environment:` in
+`docker-compose.yml`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TZ` | `UTC` | Time zone for months, days and hours. Set yours, e.g. `Europe/London`. |
+| `REPLAY_BIND` / `REPLAY_PORT` | `0.0.0.0` / `8765` | Address and port to publish. |
+| `PLEX_URL`, `PLEX_TOKEN` | not set | Connect without the setup screen. |
+| `REPLAY_ADMIN_PASSWORD` | not set | Require this password to change settings or trigger syncs. |
+| `REPLAY_HIDE_ACCOUNT_NAMES` | `false` | Show "Account 123" instead of Plex usernames. |
+| `SYNC_INTERVAL_MINUTES` | `60` | Automatic sync interval. `0` turns it off. |
+| `DEFAULT_ACCOUNT_ID` | automatic | Plex account shown first (automatic = server owner). |
+| `LONGFORM_MINUTES` | `20` | Tracks at least this long count as mixes/sets and are kept out of track rankings. |
+| `SESSION_GAP_MINUTES` | `30` | Quiet time that starts a new listening session. |
+| `REPLAY_VARIOUS_ALIASES` | not set | Extra comma-separated names to treat as "Various Artists". |
+| `PUID` / `PGID` | `1000` | User/group that owns `./data`. |
+
+## Privacy and security
+
+* The app has **no login**. Run it on your home network only and **do not port-forward it** or put it on the
+  public internet. Anyone who can open the page can see your listening history.
+* Changing settings and syncing is only allowed from private network addresses. Set `REPLAY_ADMIN_PASSWORD`
+  if other people share your network.
+* Your Plex token is stored in `data/settings.json` (permissions `600`) and is never sent to the browser.
+  Sign-in uses Plex's own sign-in page, so the app never sees your Plex password.
+* Network requests: your Plex server (to read history, library and artwork) and, only while you use
+  "Sign in with Plex", plex.tv. Nothing else. No analytics, no external fonts, scripts or CDNs.
+* The container runs as a non-root user with a read-only filesystem and no extra capabilities.
+* "Hide account names" is useful before sharing screenshots.
+
+## How the numbers are calculated
+
+* A **play** is a completed-track record from Plex. Repeat plays count every time.
+* Plex does not record how long you actually listened, so partial plays cannot be seen directly.
+  **Listening time** is the track length, capped when a play follows the previous one sooner than
+  the track could have played in full.
+* **Duplicates** (the same track by the same account within 30 seconds) count once.
+* **Long mixes and DJ sets** (20+ minutes by default) count toward plays and time, get their own
+  "Marathons" slide, and are kept out of Top tracks.
+* Plays of tracks that have since been removed from Plex are kept, with an **estimated** length.
+* Albums by "Various Artists" credit the **real track artist** from Plex's metadata.
+* **Genres** come from Plex's metadata only. Nothing is invented or fetched from elsewhere.
+* **"New" artists** means first played in that year within the history Plex has kept, and the app says so.
+* **Suggestions** (the "Next up" slide) use only your own library and top genres, and are labelled as
+  suggestions, not statistics.
+
+Each recap ends with a "Behind the numbers" slide showing these counts for that year.
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| "Could not reach Plex" | Use the server's LAN IP and port `32400`. Inside Docker, `localhost` won't work. |
+| "Plex rejected the token" | Use the server owner's token, or sign in with Plex instead. |
+| Sign-in window did nothing | Allow pop-ups for this page, or use the manual address and token option. |
+| HTTPS certificate error | Use `http://` on your LAN, or tick "Allow a self-signed HTTPS certificate". |
+| No years listed | The first sync may still be running. Open **Settings** to check progress. |
+| Plays missing | Plex only keeps history from when it started recording. Try **Settings → Full re-sync**. |
+| Wrong times of day | Set `TZ` and restart, then **Full re-sync**. |
+| Letter tiles instead of artwork | Plex has no artwork for that item, or the server was unreachable. It retries. |
+| Can't open from my phone | Same Wi-Fi/LAN? `REPLAY_BIND` not `127.0.0.1`? Check `docker compose ps`. |
+
+Logs: `docker compose logs -f replay`. Status: `http://<host>:8765/api/status`.
+
+Command line (inside the container):
+
+```bash
+docker compose exec replay python -m replay sync --full        # re-read everything from Plex
+docker compose exec replay python -m replay report --all       # regenerate every recap
+docker compose exec replay python -m replay status
+```
+
+## Advanced: database source
+
+Linux users with Plex on the same machine can read Plex's database instead of using the API. It's optional
+and documented in [docs/database-source.md](docs/database-source.md).
+
+## Development
+
+```bash
+python -m unittest discover -s tests -v     # uses synthetic data and a mock Plex server
+REPLAY_DATA_DIR=./data TZ=UTC python -m replay serve
+```
+
+The app is plain Python (standard library only) and plain HTML/CSS/JS, with no build step.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

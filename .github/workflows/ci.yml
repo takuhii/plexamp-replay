@@ -1,0 +1,23 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit and integration tests (mock Plex server, no real library needed)
+        run: python -m unittest discover -s tests -v
+      - name: Front-end syntax check
+        run: node --check web/app.js && node --check web/setup.js
+      - name: Docker image builds
+        run: docker build -t plexamp-replay:ci .
