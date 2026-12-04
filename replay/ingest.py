@@ -127,6 +127,7 @@ class _Resolver:
         self.by_guid = defaultdict(list)
         self.by_name3 = defaultdict(list)
         self.by_name2 = defaultdict(list)
+        self.by_album_title = defaultdict(list)  # (album, title) ignoring the artist: see resolve()
         self.artist_by_norm = {}
         self.info = {}
         for aid, a in artists.items():
@@ -143,6 +144,8 @@ class _Resolver:
                 self.by_guid[guid].append(tid)
             self.by_name3[(na, nb, nt)].append(tid)
             self.by_name2[(na, nt)].append(tid)
+            if nb and nt:
+                self.by_album_title[(nb, nt)].append(tid)
 
     def _best(self, cands, na, nb):
         def rank(t):
@@ -167,6 +170,13 @@ class _Resolver:
         c = self.by_name2.get((na, nt))
         if c:
             return self._best(c, na, nb), "name-noalbum"
+        # Plex history records the album artist as it was when the play happened. A compilation that was
+        # "Various Artists" then may have been retagged since, so the artist no longer matches. For those
+        # plays only, trust album + title, and only when that points to exactly one track.
+        if na in VARIOUS:
+            c = self.by_album_title.get((nb, nt))
+            if c and len(c) == 1:
+                return c[0], "name-album"
         return None, "unmatched"
 
 
@@ -365,7 +375,7 @@ def ingest(rebuild=False):
         "reprocessed_history_only": len(new_rows) - n_new,
         "total_plays": total,
         "matched_by_id_or_guid": stats["guid"] + stats["id"],
-        "matched_by_name": stats["name"] + stats["name-noalbum"],
+        "matched_by_name": stats["name"] + stats["name-noalbum"] + stats["name-album"],
         "history_only": stats["unmatched"],
         "years_touched": sorted(touched_years),
         "seconds": round(time.time() - t0, 1),
