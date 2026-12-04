@@ -9,6 +9,25 @@
   const NF = new Intl.NumberFormat("en-GB");
   const state = { meta: null, account: null, year: null, report: null, slides: [], idx: 0, paused: reduceMotion, timer: null, t0: 0, elapsed: 0 };
 
+  /* ---------------- lite effects ---------------- */
+  // Heavy visual effects are switched off on machines that can't keep up. Auto-detected once
+  // (see watchFrameRate), or chosen from the menu, or forced with ?lite=1 / ?lite=0 in the address.
+  const LITE_KEY = "replayLite";
+  const litePref = {
+    get: () => { try { return localStorage.getItem(LITE_KEY); } catch { return null; } },
+    set: (v) => { try { localStorage.setItem(LITE_KEY, v); } catch { /* private mode: just don't remember it */ } },
+  };
+  const isLite = () => document.documentElement.classList.contains("lite");
+  const setLite = (on, remember) => {
+    document.documentElement.classList.toggle("lite", on);
+    if (remember) litePref.set(on ? "1" : "0");
+  };
+  {
+    const q = new URLSearchParams(location.search).get("lite");
+    if (q === "1" || q === "0") setLite(q === "1", true);
+    else if (litePref.get() === "1") setLite(true, false);
+  }
+
   /* ---------------- helpers ---------------- */
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt = (n) => NF.format(Math.round(n));
@@ -450,7 +469,8 @@
             <div style="grid-column:span 2"><b style="font-size:1.05rem">${esc(P.title)}</b><span>listening personality</span></div>
           </div></div>
         <div class="acts" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
-          <button class="btn" data-act="replay">↺ Replay</button>
+          <button class="btn" data-act="share">Share my year</button>
+          <button class="btn alt" data-act="replay">↺ Replay</button>
           <button class="btn alt" data-act="menu">Choose another year</button>
           <button class="btn alt" data-act="notes">Behind the numbers</button></div>`,
     });
@@ -523,7 +543,7 @@
     [...barsEl.children].forEach((b, n) => {
       const full = n < bi || (n === bi && s.hold); // held slides never auto-advance, so their segment is full
       b.classList.toggle("done", full);
-      b.firstChild.style.width = full ? "100%" : "0";
+      b.firstChild.style.transform = full ? "none" : "scaleX(0)";
     });
     history.replaceState(null, "", `#${state.year}/${s.id}`);
     state.elapsed = 0;
@@ -553,11 +573,29 @@
     const loop = (now) => {
       state.elapsed = now - state.t0;
       const p = Math.min(state.elapsed / ms, 1);
-      if (bar) bar.style.width = `${p * 100}%`;
+      if (bar) bar.style.transform = `scaleX(${p})`;
       if (p >= 1) { state.timer = null; if (state.idx < state.slides.length - 1) go(state.idx + 1); return; }
       state.timer = requestAnimationFrame(loop);
     };
     state.timer = requestAnimationFrame(loop);
+  }
+  // Once per device: if the first few seconds of animation run well below ~40fps, switch to lite effects.
+  // Skipped when the user has already chosen (the menu button / ?lite=) or prefers reduced motion.
+  let watching = false;
+  function watchFrameRate() {
+    if (watching || reduceMotion || litePref.get() !== null) return;
+    watching = true;
+    let last = 0, frames = 0, sum = 0, n = 0;
+    const t0 = performance.now();
+    const tick = (now) => {
+      if (document.hidden) last = 0;
+      else if (last) { const dt = now - last; if (dt < 250) { frames++; if (frames > 10) { sum += dt; n++; } } }
+      last = now;
+      if (now - t0 < 6000 && n < 240) return requestAnimationFrame(tick);
+      watching = false;
+      if (n >= 60 && sum / n > 26) setLite(true, true);
+    };
+    requestAnimationFrame(tick);
   }
   function stopTimer() { if (state.timer) cancelAnimationFrame(state.timer); state.timer = null; }
   function resumeTimer() {
@@ -607,6 +645,8 @@
     else if (act === "jump") { closeDrawer(); go(parseInt(t.dataset.i, 10)); }
     else if (act === "years") { closeDrawer(); stopTimer(); showLanding(); }
     else if (act === "notes") { closeDrawer(); openNotes(); }
+    else if (act === "share") { closeDrawer(); openShare(); }
+    else if (act === "lite") { setLite(!isLite(), true); t.textContent = liteLabel(); }
     else if (act === "regen") { t.textContent = "Regenerating…"; await regenerate(); }
   });
 
@@ -617,6 +657,48 @@
   }
 
   /* ---------------- menu ---------------- */
+  /* ---------------- share image ---------------- */
+  async function openShare() {
+    if (!state.report) return;
+    stopTimer();
+    const d = document.createElement("div");
+    d.className = "drawer sharesheet";
+    d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Share your year");
+    d.innerHTML = `<h3>Share your ${state.year}</h3><p class="sm" data-share="status">Creating your image…</p>`;
+    app.appendChild(d);
+    let result;
+    try { result = await ReplayShare.render(state.report); }
+    catch (err) {
+      d.innerHTML = `<h3>Share your ${state.year}</h3><p class="sub">Sorry, the image couldn't be created: ${esc(err.message)}</p><div class="acts"><button class="btn alt" data-act="close">Close</button></div>`;
+      return;
+    }
+    if (!d.isConnected) return; // closed while it was drawing
+    const { blob, canvas } = result;
+    const file = new File([blob], `replay-${state.year}.png`, { type: "image/png" });
+    const canShare = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+    d.innerHTML = `<h3>Share your ${state.year}</h3>
+      <p class="sm">A one-page summary of your year. Nothing leaves this device until you post it.</p>
+      <img class="sharepic" alt="Your ${state.year} RePlay summary: top artists, top tracks and listening totals" src="${canvas.toDataURL("image/png")}">
+      <div class="acts">${canShare ? `<button class="btn" data-share="send">Share…</button>` : ""}<button class="btn ${canShare ? "alt" : ""}" data-share="save">Save image</button><button class="btn alt" data-act="close">Close</button></div>
+      <p class="sm" data-share="note" aria-live="polite" style="margin-top:10px"></p>`;
+    const note = d.querySelector('[data-share="note"]');
+    const send = d.querySelector('[data-share="send"]');
+    if (send) send.addEventListener("click", async () => {
+      try { await navigator.share({ files: [file], title: `My ${state.year} in music` }); }
+      catch (err) { if (err.name !== "AbortError") note.textContent = "Sharing didn't work here. Use Save image instead."; }
+    });
+    d.querySelector('[data-share="save"]').addEventListener("click", () => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      note.textContent = `Saved as ${file.name}.`;
+    });
+    (send || d.querySelector('[data-share="save"]')).focus();
+  }
+
+  const liteLabel = () => (isLite() ? "Effects: lite (tap for full)" : "Effects: full (tap for lite)");
   function closeDrawer() { const d = app.querySelector(".drawer"); if (d) { d.remove(); resumeTimer(); return true; } return false; }
   function openMenu() {
     if (!state.slides.length) return;
@@ -628,7 +710,7 @@
     d.className = "drawer";
     d.innerHTML = `<h3>${state.year} RePlay</h3><p class="sm">${esc(state.report.meta.label)}</p>
       <div role="list" style="margin-top:1rem">${sections.map((s) => `<button class="item ${s.name === cur ? "cur" : ""}" data-act="jump" data-i="${s.i}"><span>${esc(s.name)}</span><small>${s.i + 1}</small></button>`).join("")}</div>
-      <div class="acts"><button class="btn" data-act="replay">↺ Replay</button><button class="btn alt" data-act="notes">Behind the numbers</button><button class="btn alt" data-act="years">Years &amp; accounts</button><button class="btn alt" data-act="close">Close</button></div>`;
+      <div class="acts"><button class="btn" data-act="replay">↺ Replay</button><button class="btn alt" data-act="share">Share my year</button><button class="btn alt" data-act="notes">Behind the numbers</button><button class="btn alt" data-act="years">Years &amp; accounts</button><button class="btn alt" data-act="lite" aria-live="polite">${liteLabel()}</button><button class="btn alt" data-act="close">Close</button></div>`;
     app.appendChild(d);
     d.querySelector(".btn").focus();
   }
@@ -657,6 +739,7 @@
       playerShell(); renderBars();
       const start = slideId ? Math.max(0, state.slides.findIndex((s) => s.id === slideId)) : 0;
       go(start);
+      watchFrameRate();
     } catch (err) {
       if (err.signin) return; // the sign-in screen is already showing
       app.innerHTML = `<div class="landing"><div class="logo">${LOGO}RePlay</div><div class="msg">${esc(err.message)}</div><div class="acts" style="margin-top:16px"><button class="btn" data-act="years">Back</button></div></div>`;

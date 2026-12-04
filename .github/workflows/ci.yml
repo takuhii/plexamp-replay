@@ -18,6 +18,6 @@ jobs:
       - name: Unit and integration tests (mock Plex server, no real library needed)
         run: python -m unittest discover -s tests -v
       - name: Front-end syntax check
-        run: node --check web/app.js && node --check web/setup.js
+        run: node --check web/app.js && node --check web/setup.js && node --check web/share.js
       - name: Docker image builds
         run: docker build -t replay-music:ci .
