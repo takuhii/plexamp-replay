@@ -610,7 +610,9 @@
     down = { x: e.clientX, y: e.clientY, t: performance.now() };
     stopTimer(); // press-and-hold pauses
   });
-  app.addEventListener("pointerup", (e) => {
+  // Release is listened for on the window, not just the app column: a press that ends outside the column
+  // (dragged off to the side, or on the backdrop) would otherwise never be seen and autoplay would stay stopped.
+  window.addEventListener("pointerup", (e) => {
     if (!down) return;
     const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = performance.now() - down.t;
     down = null;
@@ -624,7 +626,9 @@
     }
     resumeTimer();
   });
-  app.addEventListener("pointercancel", () => { down = null; resumeTimer(); });
+  const abortPress = () => { if (down) { down = null; resumeTimer(); } };
+  window.addEventListener("pointercancel", abortPress);
+  window.addEventListener("blur", abortPress); // the release is lost if the window loses focus mid-press
   document.addEventListener("keydown", (e) => {
     if (!state.slides.length) return;
     if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "PageDown") { go(state.idx + 1); e.preventDefault(); }
